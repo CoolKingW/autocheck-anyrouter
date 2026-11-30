@@ -262,6 +262,7 @@ class Application:
 					status=result.status,
 					quota=result.quota,
 					used=result.used,
+					balance_changed=result.balance_changed,
 					error=result.error,
 					auth_failed=result.auth_failed,
 				)

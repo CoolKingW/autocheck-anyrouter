@@ -63,6 +63,34 @@ class TestDescribeResponseFailure:
 
 		assert CheckinService._describe_response_failure(response) == ''
 
+	def test_extracts_nested_error_message(self):
+		"""嵌套的 error.message 结构直接提取文本而非字典字符串"""
+		response = MockHttpClient.build_response(
+			status=404,
+			json_data={'error': {'message': 'Invalid URL (POST /api/user/sign_in)', 'type': 'invalid_request_error'}},
+		)
+
+		reason = CheckinService._describe_response_failure(response)
+
+		assert 'Invalid URL (POST /api/user/sign_in)' in reason
+		assert '{' not in reason
+
+
+class TestAlreadyCheckedInMessage:
+	"""测试当天重复签到文案识别"""
+
+	def test_recognizes_already_checked_in_variants(self):
+		"""中英文已签到提示均应识别为幂等成功"""
+		assert CheckinService._is_already_checked_in_message('Already checked in today')
+		assert CheckinService._is_already_checked_in_message('今日已签到，请明天再来')
+		assert CheckinService._is_already_checked_in_message('请勿重复签到')
+
+	def test_ignores_real_errors(self):
+		"""普通业务错误不应误判为已签到"""
+		assert not CheckinService._is_already_checked_in_message('')
+		assert not CheckinService._is_already_checked_in_message('Check-in feature is not enabled')
+		assert not CheckinService._is_already_checked_in_message('权限不足')
+
 
 class TestSiteConfig:
 	"""测试多站点配置解析（新增字段全部可选，旧配置保持默认行为）"""
@@ -75,7 +103,7 @@ class TestSiteConfig:
 		assert site.login_url == 'https://anyrouter.top/login'
 		assert site.console_url == 'https://anyrouter.top/console'
 		assert site.user_info_url == 'https://anyrouter.top/api/user/self'
-		assert site.sign_in_url == 'https://anyrouter.top/api/user/sign_in'
+		assert site.sign_in_url == 'https://anyrouter.top/api/user/checkin'
 		assert site.proxy is None
 		assert site.required_waf_cookies == ['acw_tc', 'cdn_sec_tc', 'acw_sc__v2']
 
@@ -94,10 +122,10 @@ class TestSiteConfig:
 		site = CheckinService()._resolve_site_config({
 			'cookies': 'session=1',
 			'api_user': '1',
-			'sign_in_path': '/api/user/checkin',
+			'sign_in_path': '/api/user/sign_in',
 		})  # fmt: skip
 
-		assert site.sign_in_url == 'https://anyrouter.top/api/user/checkin'
+		assert site.sign_in_url == 'https://anyrouter.top/api/user/sign_in'
 
 	def test_empty_sign_in_path_disables_sign_in(self):
 		"""空字符串同样视为无签到接口"""

@@ -83,9 +83,8 @@ class GitHubReporter:
 
 			# 凭据失效时给出明确修复指引，避免只看到「签到失败」而无从下手
 			if credential_failed:
-				lines.append('> **提示**：服务端返回 401（未登录且未提供 access token）。')
-				lines.append('> 这说明 secrets 中的 `session` cookie 已失效。')
-				lines.append('> 请重新登录 anyrouter.top 获取新的 `session` cookie 与 `New-Api-User`，')
+				lines.append('> **提示**：服务端返回 401（登录凭据无效或已过期）。')
+				lines.append('> 请前往站点「安全与访问」重新生成个人访问令牌（`access_token`）或更新 `session`，')
 				lines.append('> 更新对应的 `ANYROUTER_ACCOUNT_*` secret 后手动运行一次工作流。')
 				lines.append('')
 

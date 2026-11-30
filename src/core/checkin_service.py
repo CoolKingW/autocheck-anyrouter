@@ -45,7 +45,7 @@ class CheckinService:
 			CONSOLE_PATH = '/console'
 			USER_INFO_PATH = '/api/user/self'
 			LOGIN_API_PATH = '/api/user/login'
-			SIGN_IN_PATH = '/api/user/sign_in'
+			SIGN_IN_PATH = '/api/user/checkin'
 
 			LOGIN = f'{BASE}{LOGIN_PATH}'
 			API_BASE = f'{BASE}/api'
@@ -277,25 +277,22 @@ class CheckinService:
 
 					return True, user_info or {'success': True}
 
-				# 获取用户信息
-				user_info = await self._get_user_info(
-					client=client,
-					url=site.user_info_url,
-					headers=headers,
-					privacy_handler=privacy_handler,
-				)
-				if user_info and user_info.get('success'):
-					logger.info(user_info['display'], account_name)
-				elif user_info:
-					logger.warning(user_info.get('error', '未知错误'), account_name)
-
 				# 该站点没有独立签到接口，访问（查询用户信息）即完成签到
 				if site.sign_in_url is None:
+					user_info = await self._get_user_info(
+						client=client,
+						url=site.user_info_url,
+						headers=headers,
+						privacy_handler=privacy_handler,
+					)
 					if user_info and user_info.get('success'):
+						logger.info(user_info['display'], account_name)
 						logger.success('查询成功（未配置 username/password，余额不会到账）', account_name)
 						return True, user_info
 
 					error_msg = (user_info or {}).get('error', '未知错误')
+					if user_info:
+						logger.warning(error_msg, account_name)
 					logger.error(f'访问签到失败 - {error_msg}', account_name)
 					return False, user_info
 
@@ -331,33 +328,47 @@ class CheckinService:
 					reason = self._describe_response_failure(response)
 					logger.error(f'签到失败 - HTTP {response.status_code}{reason}', account_name)
 
-					# 401 说明 session 已失效，需要把原因带回去，供 summary 区分凭据问题
-					failed_user_info = dict(user_info) if user_info else {}
-					failed_user_info['auth_failed'] = response.status_code == 401
-					failed_user_info.setdefault('error', f'签到失败：HTTP {response.status_code}{reason}')
+					# 401 说明凭据已失效，把原因带回去，供 summary 区分凭据问题
+					failed_user_info: dict[str, Any] = {
+						'auth_failed': response.status_code == 401,
+						'error': f'签到失败：HTTP {response.status_code}{reason}',
+					}
 					return False, failed_user_info
 
-				# 处理响应结果
+				# 处理签到响应结果（含当天重复签到的幂等处理）
 				try:
 					result = response.json()
 					if result.get('ret') == 1 or result.get('code') == 0 or result.get('success'):
 						logger.success('签到成功!', account_name)
-						return True, user_info
-
-					# 签到失败
-					error_msg = result.get('msg', result.get('message', '未知错误'))
-					logger.error(f'签到失败 - {error_msg}', account_name)
-					return False, user_info
+					else:
+						error_msg = str(result.get('msg') or result.get('message') or '未知错误')
+						if self._is_already_checked_in_message(error_msg):
+							logger.success('今日已签到', account_name)
+						else:
+							logger.error(f'签到失败 - {error_msg}', account_name)
+							return False, {'error': f'签到失败：{error_msg}'}
 
 				except json.JSONDecodeError:
 					# 如果不是 JSON 响应，检查是否包含成功标识
 					if 'success' in response.text.lower():
 						logger.success('签到成功!', account_name)
-						return True, user_info
+					else:
+						logger.error('签到失败 - 无效响应格式', account_name)
+						return False, {'error': '签到失败：无效响应格式'}
 
-					# 签到失败
-					logger.error('签到失败 - 无效响应格式', account_name)
-					return False, user_info
+				# 签到完成后再查询用户信息，便于当次运行即可感知到账后的最新余额
+				user_info = await self._get_user_info(
+					client=client,
+					url=site.user_info_url,
+					headers=headers,
+					privacy_handler=privacy_handler,
+				)
+				if user_info and user_info.get('success'):
+					logger.info(user_info['display'], account_name)
+				elif user_info:
+					logger.warning(user_info.get('error', '未知错误'), account_name)
+
+				return True, user_info
 
 			except Exception as e:
 				logger.error(
@@ -471,6 +482,16 @@ class CheckinService:
 					pass
 
 	@staticmethod
+	def _is_already_checked_in_message(message: str) -> bool:
+		"""判断服务端返回的提示是否表示当天已签到（幂等视为成功）"""
+		normalized = message.strip().lower()
+		if not normalized:
+			return False
+
+		keywords = ('already checked in', 'already signed in', '已签到', '重复签到')
+		return any(keyword in normalized for keyword in keywords)
+
+	@staticmethod
 	def _describe_response_failure(response: Any) -> str:
 		"""
 		从响应体中提取失败原因，便于在日志与 summary 中直接看到服务端的说明
@@ -489,6 +510,8 @@ class CheckinService:
 		if isinstance(data, dict):
 			for key in ('message', 'msg', 'error'):
 				reason = data.get(key)
+				if isinstance(reason, dict):
+					reason = reason.get('message') or reason.get('msg') or reason
 				if reason:
 					return f'（{str(reason)[:80]}）'
 
