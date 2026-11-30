@@ -153,10 +153,11 @@ class TestMultiSiteCheckin:
 				json_data={'success': True, 'data': {'quota': 25000000, 'used_quota': 5000000}},
 			)
 
-		app_first = Application()
-		app_first.balance_manager.balance_hash_file = hash_file
+		masked_env = {'REPO_VISIBILITY': 'public', 'SHOW_SENSITIVE_INFO': 'false'}
 
-		with patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(summary_first)}):
+		with patch.dict(os.environ, {**masked_env, 'GITHUB_STEP_SUMMARY': str(summary_first)}):
+			app_first = Application()
+			app_first.balance_manager.balance_hash_file = hash_file
 			with ExitStack() as stack:
 				MockPlaywright.setup_success(stack)
 				MockHttpClient.setup(stack, get_first, post_first)
@@ -183,10 +184,9 @@ class TestMultiSiteCheckin:
 				json_data={'success': True, 'data': {'quota': 37500000, 'used_quota': 5000000}},
 			)
 
-		app_second = Application()
-		app_second.balance_manager.balance_hash_file = hash_file
-
-		with patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(summary_second)}):
+		with patch.dict(os.environ, {**masked_env, 'GITHUB_STEP_SUMMARY': str(summary_second)}):
+			app_second = Application()
+			app_second.balance_manager.balance_hash_file = hash_file
 			with ExitStack() as stack:
 				MockPlaywright.setup_success(stack)
 				MockHttpClient.setup(stack, get_changed, post_already)
