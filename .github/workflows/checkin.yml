@@ -1,7 +1,8 @@
 name: AnyRouter 自动签到
 on:
   schedule:
-    - cron: '0 */8 * * *'
+    # 错峰非整点执行（UTC 01:23 / 09:23 / 17:23，对应北京时间 09:23 / 17:23 / 01:23），降低 GitHub Actions 整点调度延迟与丢单概率
+    - cron: '23 1,9,17 * * *'
   workflow_dispatch:
 
 jobs:
