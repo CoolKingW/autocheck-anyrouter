@@ -3,7 +3,7 @@ name: GitHub 定时调度诊断（临时）
 on:
   schedule:
     # 每 5 分钟检查一次，避开整点；排查结束后删除此临时 workflow
-    - cron: '2-57/5 * * * *'
+    - cron: '3-58/5 * * * *'
   workflow_dispatch:
 
 permissions: {}
