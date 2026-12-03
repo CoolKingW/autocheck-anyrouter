@@ -1,0 +1,32 @@
+name: GitHub 定时调度诊断（临时）
+
+on:
+  schedule:
+    # 每 5 分钟检查一次，避开整点；排查结束后删除此临时 workflow
+    - cron: '2-57/5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  scheduling_probe:
+    name: 诊断 GitHub 定时事件
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      TRIGGER_EVENT: ${{ github.event_name }}
+      SCHEDULE_RULE: ${{ github.event.schedule }}
+    steps:
+      - name: 记录调度结果
+        shell: bash
+        run: |
+          set -eu
+          printf 'event=%s\n' "$TRIGGER_EVENT"
+          printf 'schedule=%s\n' "$SCHEDULE_RULE"
+          date -u '+observed_at=%Y-%m-%dT%H:%M:%SZ'
+          {
+            printf '## GitHub 定时调度诊断\n\n'
+            printf -- '- 触发事件：`%s`\n' "$TRIGGER_EVENT"
+            printf -- '- 定时规则：`%s`\n' "$SCHEDULE_RULE"
+            date -u '+- 执行时间（UTC）：%Y-%m-%dT%H:%M:%SZ'
+          } >> "$GITHUB_STEP_SUMMARY"
